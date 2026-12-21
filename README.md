@@ -3,9 +3,11 @@
 从几张高清参考图到**可交付的成品 3D 模型**的可复用技能（WorkBuddy Skill）：
 图生 3D 服务调用与验收 → UV 反查世界坐标 → 3D 投影重绘涂装/文字/轮胎字标 → 法线压平 → 无头浏览器回归验证 → 交付 GLB + 可旋转查看器 + 透明底预览图。
 
-本仓库同时包含用该技能完整跑通的实战示例：**McLaren MCL40 F1 车模（`examples/mcl40/`）**。
+本仓库同时包含用该技能完整跑通的实战示例：**McLaren MCL40 F1 车模（`docs/`）**。
 
-![preview](examples/mcl40/preview.png)
+> **在线旋转查看模型**：https://hydeila.github.io/image-to-3d-model-finish/viewer.html （GitHub Pages 从 `main` 分支 `/docs` 目录发布）
+
+![preview](docs/preview.png)
 
 ## 这个技能解决什么
 
@@ -37,9 +39,9 @@ references/
   case_mcl40.md               MCL40 实战复盘：迭代记录、实测几何、可复制命令流水
 assets/
   viewer_template.html        three.js 可旋转查看器模板
-examples/mcl40/               技能产出的成品示例
+docs/                         技能产出的成品示例（GitHub Pages 发布目录）
   MCL40.glb                   最终模型（50 万三角面，4096² 贴图）
-  viewer.html + lib/          离线可用的 three.js 查看器
+  viewer.html + lib/          离线/在线可用的 three.js 查看器
   preview.png                 512×512 透明底预览图
 ```
 
@@ -49,10 +51,10 @@ examples/mcl40/               技能产出的成品示例
 
 **手动使用**：把 `scripts/` 复制到新项目的 `<模型目录>/_work/`，按 `SKILL.md` 的 Phase 0 → 6 执行；脚本通过 `--dir/--glb/--src/--nrm/--out` 或环境变量 `MODEL_DIR / MODEL_NAME` 定位模型，不写死路径。
 
-**查看 MCL40 示例**（浏览器直接打开 `viewer.html` 不行，需要本地 HTTP 服务）：
+**查看 MCL40 示例**：直接打开在线版 https://hydeila.github.io/image-to-3d-model-finish/viewer.html ；或在本地起 HTTP 服务（浏览器直接双击 `viewer.html` 无法加载模型）：
 
 ```bash
-cd examples/mcl40
+cd docs
 python -m http.server 8848
 # 浏览器打开 http://127.0.0.1:8848/viewer.html
 ```
@@ -79,7 +81,7 @@ python scripts/make_thumb.py render_magenta.png preview.png
 
 ## MCL40 示例成果
 
-- 模型：`examples/mcl40/MCL40.glb`（约 43 MB，单网格 305,701 顶点 / 500,000 三角，3 张 4096² 贴图：normal / baseColor / metallicRoughness）
+- 模型：`docs/MCL40.glb`（约 43 MB，单网格 305,701 顶点 / 500,000 三角，3 张 4096² 贴图：normal / baseColor / metallicRoughness）
 - 涂装：迈凯伦橙 + 碳纤维黑 + 诺里斯/皮亚斯特里车号、OKX、Google、Dell、RICHARD MILLE、ONEflight、Pirelli 等全套赞助商与轮胎侧壁字标（PIRELLI / P ZERO），全部经 3D 投影重绘并压平法线残留。
 - 详细迭代过程与实测数值见 [`references/case_mcl40.md`](references/case_mcl40.md)。
 
