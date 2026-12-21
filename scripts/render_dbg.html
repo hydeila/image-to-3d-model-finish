@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>render</title>
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #d9dbe0; }
+  canvas { display: block; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "./lib/three.module.js",
+    "three/addons/loaders/GLTFLoader.js": "./lib/GLTFLoader.js",
+    "three/addons/controls/OrbitControls.js": "./lib/OrbitControls.js"
+  }
+}
+</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const P = new URLSearchParams(location.search);
+const num = (k, d) => P.has(k) ? parseFloat(P.get(k)) : d;
+// URL params: model=<file.glb> (default ./model.glb, served over http from the model dir)
+//   perspective: az (deg, 0=+Z, +toward +X) el (deg up) d (distance, model normalised to 4 units) tx/ty/tz
+//   ortho: ortho=1&view=left|right|top|bottom|front|rear&span=<world width>&cx&cy&cz
+//   common: w, h, bg=<hex> exp=<exposure> fov
+const modelUrl = P.get('model') || './model.glb';
+const W = num('w', 1600), H = num('h', 1000);
+
+const bg = P.get('bg') || 'd9dbe0';
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#' + bg);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(W, H);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = num('exp', 1.05);
+document.body.appendChild(renderer.domElement);
+
+let camera;
+const bboxCenter = new THREE.Vector3(0.0, 0.14, 0.044);
+const IS_ORTHO = !!P.get('ortho');
+
+if (IS_ORTHO) {
+  const span = num('span', 0.7);        // world width covered by the image width
+  const halfW = span / 2;
+  const halfH = halfW * H / W;
+  camera = new THREE.OrthographicCamera(-halfW, halfW, halfH, -halfH, 0.01, 80);
+  const view = P.get('view') || 'left';
+  const c = bboxCenter.clone();
+  c.x += num('cx', 0); c.y += num('cy', 0); c.z += num('cz', 0);
+  const R = 30;
+  if (view === 'left') {           // from -X, nose (+Z) to the right
+    camera.position.set(c.x - R, c.y, c.z); camera.up.set(0, 1, 0); camera.lookAt(c);
+  } else if (view === 'right') {   // from +X, nose to the left
+    camera.position.set(c.x + R, c.y, c.z); camera.up.set(0, 1, 0); camera.lookAt(c);
+  } else if (view === 'top') {     // from +Y, nose (+Z) pointing DOWN in the image
+    camera.position.set(c.x, c.y + R, c.z); camera.up.set(0, 0, -1); camera.lookAt(c);
+  } else if (view === 'bottom') {
+    camera.position.set(c.x, c.y - R, c.z); camera.up.set(0, 0, 1); camera.lookAt(c);
+  } else if (view === 'front') {   // from +Z looking back at the nose
+    camera.position.set(c.x, c.y, c.z + R); camera.up.set(0, 1, 0); camera.lookAt(c);
+  } else if (view === 'rear') {    // from -Z
+    camera.position.set(c.x, c.y, c.z - R); camera.up.set(0, 1, 0); camera.lookAt(c);
+  }
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld(true);
+} else {
+  camera = new THREE.PerspectiveCamera(num('fov', 30), W / H, 0.01, 2000);
+}
+
+// Lighting: neutral studio, close to the reference render
+scene.add(new THREE.HemisphereLight(0xffffff, 0x9aa0aa, 1.5));
+const key = new THREE.DirectionalLight(0xffffff, 2.0);
+key.position.set(4, 9, 5);
+scene.add(key);
+const fill = new THREE.DirectionalLight(0xdfe8ff, 0.9);
+fill.position.set(-6, 4, -4);
+scene.add(fill);
+const rim = new THREE.DirectionalLight(0xffffff, 0.6);
+rim.position.set(0, 1, -9);
+scene.add(rim);
+
+function finish(info) {
+  renderer.render(scene, camera);
+  requestAnimationFrame(() => {
+    renderer.render(scene, camera);
+    window.__info = Object.assign({}, info, {
+      view: Array.from(camera.matrixWorldInverse.elements),
+      proj: Array.from(camera.projectionMatrix.elements),
+      W, H,
+    });
+    window.__ready = true;
+    document.title = 'READY';
+  });
+}
+
+const loader = new GLTFLoader();
+if (IS_ORTHO) {
+  loader.load(modelUrl, (gltf) => {
+    scene.add(gltf.scene);
+    finish({ mode: 'ortho' });
+  }, undefined, (err) => { window.__error = String(err); document.title = 'ERROR'; });
+} else {
+loader.load(modelUrl, (gltf) => {
+  const model = gltf.scene;
+  scene.add(model);
+
+  const box = new THREE.Box3().setFromObject(model);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  model.position.sub(center); // center at origin
+
+  // Normalize: longest dimension -> 4 units
+  const maxDim = Math.max(size.x, size.y, size.z);
+  const s = 4 / maxDim;
+  model.scale.setScalar(s);
+  model.position.multiplyScalar(s);
+
+  const box2 = new THREE.Box3().setFromObject(model);
+  const c2 = box2.getCenter(new THREE.Vector3());
+
+  // Orbit camera
+  const az = num('az', 35) * Math.PI / 180;   // 0 = +Z, positive rotates toward +X
+  const el = num('el', 20) * Math.PI / 180;   // elevation
+  const dist = num('d', 8);
+  const tgt = new THREE.Vector3(c2.x + num('tx', 0), c2.y + num('ty', 0), c2.z + num('tz', 0));
+  camera.position.set(
+    tgt.x + dist * Math.cos(el) * Math.sin(az),
+    tgt.y + dist * Math.sin(el),
+    tgt.z + dist * Math.cos(el) * Math.cos(az)
+  );
+  camera.lookAt(tgt);
+  camera.updateMatrixWorld(true);
+  finish({ size: [size.x, size.y, size.z], center: [c2.x, c2.y, c2.z] });
+}, (xhr) => { document.title = 'LOADING ' + (xhr.total ? Math.round(xhr.loaded / xhr.total * 100) : 0); },
+   (err) => { window.__error = String(err); document.title = 'ERROR'; });
+}
+</script>
+</body>
+</html>
